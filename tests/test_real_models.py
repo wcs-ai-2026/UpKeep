@@ -5,8 +5,8 @@ for every part of datasets 0, 10 and 25 (the folder is gitignored; see the
 PR description for how the files were produced). Noise levels come from the
 T-16 files when present, otherwise they are calibrated here without writing.
 
-Thresholds are the UNTUNED placeholder (T-08 pending): these tests check wiring
-and the persistence behaviour, not detection quality.
+Thresholds are VALIDATED_CONFIG (imported here under its deprecated alias): these
+tests check wiring and the persistence behaviour, not detection quality.
 """
 import math
 

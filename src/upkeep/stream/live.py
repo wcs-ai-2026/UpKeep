@@ -33,8 +33,10 @@ Rules applied here:
   its file by default so a rerun cannot duplicate readings; ``append=True``
   appends on purpose.
 
-Nothing here is validated: thresholds are untuned (T-08 pending) and no trained
-models exist yet.
+Thresholds default to :data:`upkeep.health.levels.VALIDATED_CONFIG` (SCRUM-46:
+validated against the false-alarm budgets on rolling-origin validation data,
+not yet confirmed on the locked test periods). See
+:data:`upkeep.health.levels.VALIDATION_PROVENANCE` for the evidence and caveats.
 """
 from __future__ import annotations
 
@@ -50,7 +52,7 @@ from typing import Callable, Deque, Dict, List, Mapping, Optional, Protocol, Tup
 import numpy as np
 import pandas as pd
 
-from upkeep.health.levels import RED, YELLOW, HealthConfig
+from upkeep.health.levels import RED, VALIDATED_CONFIG, YELLOW, HealthConfig
 from upkeep.health.score import DatasetHealth, load_noise_levels
 from upkeep.ids import format_dataset_id, format_turbine_id
 from upkeep.parts import PARTS
@@ -285,7 +287,7 @@ class LiveScorer:
 
     def __init__(
         self,
-        config: HealthConfig,
+        config: HealthConfig = VALIDATED_CONFIG,
         *,
         model_store=None,
         model_name: Union[str, Mapping[str, str]] = "lgbm",

@@ -20,8 +20,10 @@ Implements the Lead decisions in ``DECISIONS.md``:
 Two kinds of number live in :class:`HealthConfig` and must not be confused:
 
 - **Detection thresholds** (``yellow_z``, ``red_z``, ``persistence_hours``,
-  ``max_gap_minutes``) decide the colour. They are NOT tuned: T-08 (validation
-  window) is not approved, so they have no defaults.
+  ``max_gap_minutes``) decide the colour. :class:`HealthConfig` itself has no
+  defaults; the delivered values are :data:`VALIDATED_CONFIG` (SCRUM-46),
+  validated against the false-alarm budgets on rolling-origin validation data,
+  not selected by tuning, and not yet confirmed on the locked test periods.
 - **Display anchors** (``score_at_yellow = 0.7``, ``score_at_red = 0.4``) only
   shape the ``health_score`` fill bar so its bands line up with the colours.
   They never decide a colour. Provisional (L-15).
@@ -46,7 +48,7 @@ PROVISIONAL_SCORE_AT_RED = 0.4
 
 @dataclass(frozen=True)
 class HealthConfig:
-    """Detection thresholds (untuned, required) and display anchors (provisional).
+    """Detection thresholds (required; see :data:`VALIDATED_CONFIG`) and display anchors (provisional).
 
     Detection thresholds:
       ``yellow_z`` / ``red_z``: sustained normalised residual (in units of the
@@ -90,15 +92,41 @@ class HealthConfig:
         return self.zero_score_z if self.zero_score_z is not None else 2 * self.red_z
 
 
-# Development placeholder ONLY. Not tuned, not validated (T-08 pending).
-# The 3-hour persistence matches the rule used in the L-03 comparison; the
-# z thresholds are arbitrary round numbers.
-UNTUNED_PLACEHOLDER_CONFIG = HealthConfig(
+# Delivered detection thresholds (SCRUM-46, Lead decision 2026-11-22).
+# These are the values fixed before validation (3-hour persistence from the
+# L-03 comparison, round z thresholds). They were VALIDATED AGAINST the
+# false-alarm budgets, NOT SELECTED by tuning: the tuned alternative failed on
+# held-out turbines. Not yet confirmed on the locked test periods (Phase 7).
+# The anomaly score stays out of the colour (L-03; P1 failed its test).
+VALIDATED_CONFIG = HealthConfig(
     yellow_z=3.0,
     red_z=5.0,
     persistence_hours=3.0,
     max_gap_minutes=60.0,
 )
+
+VALIDATION_PROVENANCE = {
+    "status": "validated against the SCRUM-46 budgets, not selected; NOT yet evaluated on locked test periods",
+    "method": "chronological rolling-origin validation, 30-day pre-fault quarantine, value-key de-duplication",
+    "validation_split_sha256": "d4c3c8e1913607f283a143f904b54f2cd5db606a1d44d5e30e0f9688780780e2",
+    "fold_table_sha256": "8e0f06adb269c5e728f102f14a13a9f43bbb24f935ab018e7e1875edb04031ee",
+    "evaluable_turbines": ["A-T0", "A-T10", "A-T11", "A-T21"],
+    "not_evaluable_turbines": ["A-T13"],
+    "alert_capable_turbine_months": 23.53,
+    "false_red_episodes": 1,
+    "false_red_rate_per_turbine_month": 0.042,
+    "false_red_upper95_one_sided": 0.20,
+    "worst_turbine_false_red_rate": 0.17,
+    "false_yellow_or_red_rate_per_turbine_month": 0.64,
+    "synthetic_drifts_red_within_14d": 0.40,
+    "anomaly_policy": "P0 (excluded from colour); P1 failed its pre-registered test",
+    "noise_caveat": "validation z used rolling out-of-sample noise (1.4826*MAD, up to 2 preceding months, "
+                    "fold models); deployed noise files (T-16, pending) use one fixed window (last 2 training "
+                    "months, no pre-fault quarantine), so live false-alarm rates may differ",
+}
+
+# Deprecated name kept so existing imports keep working; same object as VALIDATED_CONFIG.
+UNTUNED_PLACEHOLDER_CONFIG = VALIDATED_CONFIG
 
 
 def _finite(value) -> Optional[float]:

@@ -285,9 +285,15 @@ def test_module_level_score_reading_uses_replay_scorer(tmp_path):
         live.score_reading(reading)
 
 
-def test_cli_requires_explicit_untuned_flag():
-    with pytest.raises(SystemExit):
-        main(["--datasets", "25"])
+def test_cli_uses_the_validated_config_without_any_flag(monkeypatch, capsys):
+    import upkeep.stream.replay as R
+    from upkeep.health.levels import VALIDATED_CONFIG
+    seen = {}
+    monkeypatch.setattr(R, "replay", lambda ids, **kw: seen.update(kw) or {"ok": True})
+    assert main(["--datasets", "25"]) == 0
+    assert seen["config"] is VALIDATED_CONFIG
+    assert main(["--datasets", "25", "--untuned-placeholder-config"]) == 0     # deprecated, still accepted
+    assert seen["config"] is VALIDATED_CONFIG
 
 
 # ---- stub stays unchanged (L-10) --------------------------------------------------

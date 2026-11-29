@@ -1,10 +1,10 @@
-"""Calibrate each part's normal noise level (T-16, proposed; needs team agreement).
+"""Calibrate each part's normal noise level (T-16, agreed by the team 2026-11-29).
 
 L-03 divides every residual by its part's normal noise level, so the noise
 level sets how many "noise units" a residual is worth. If it is too small,
 ordinary readings look abnormal and cause false alarms.
 
-Method (agreed by the Lead for SCRUM-45; T-16 still needs team agreement):
+Method (agreed by the Lead for SCRUM-45; T-16 agreed by the team on 2026-11-29):
 
 1. Read the dataset's cleaned readings (``Data/cln/<n>_cln.csv``, the data the
    deployed models were trained on) and drop rows whose target is missing.
@@ -178,7 +178,7 @@ def compute_noise_levels(dataset_id, model_name: str = DEFAULT_MODEL, models_roo
         "dataset_id": format_dataset_id(dataset_id),
         "model": model_name,
         "method": METHOD,
-        "status": "T-16 proposed; not validated",
+        "status": "T-16 agreed 2026-11-29; not yet confirmed on locked test periods",
         "created_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"),
         "parts": details,
     }

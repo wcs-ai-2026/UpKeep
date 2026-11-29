@@ -121,7 +121,7 @@ VALIDATION_PROVENANCE = {
     "synthetic_drifts_red_within_14d": 0.40,
     "anomaly_policy": "P0 (excluded from colour); P1 failed its pre-registered test",
     "noise_caveat": "validation z used rolling out-of-sample noise (1.4826*MAD, up to 2 preceding months, "
-                    "fold models); deployed noise files (T-16, pending) use one fixed window (last 2 training "
+                    "fold models); deployed noise files (T-16, agreed 2026-11-29) use one fixed window (last 2 training "
                     "months, no pre-fault quarantine), so live false-alarm rates may differ",
 }
 

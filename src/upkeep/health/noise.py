@@ -8,6 +8,8 @@ Method (agreed by the Lead for SCRUM-45; T-16 still needs team agreement):
 
 1. Read the dataset's cleaned readings (``Data/cln/<n>_cln.csv``, the data the
    deployed models were trained on) and drop rows whose target is missing.
+   Generator lag features the deployed models need but ``Data/cln`` lacks
+   are added by :func:`upkeep.generator_lags.add_generator_lags` (SCRUM-35).
 2. Keep only the training split. The locked test rows (``split ==
    "prediction"``) are discarded before anything else and never used.
 3. Split the training year at ``last training timestamp - 2 months``, the same
@@ -49,6 +51,7 @@ from typing import Dict, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
+from upkeep.generator_lags import add_generator_lags
 from upkeep.health.score import noise_path
 from upkeep.ids import dataset_number, format_dataset_id
 from upkeep.parts import PART_SENSORS, PARTS
@@ -156,10 +159,13 @@ def compute_noise_levels(dataset_id, model_name: str = DEFAULT_MODEL, models_roo
     """Return ``({part: noise or None}, metadata)`` for one dataset."""
     store = ModelStore(model_name, models_root=models_root, parts=parts)
     df = load_cleaned(dataset_id, data_root)
+    deployed_models = {part: store.get(dataset_id, part) for part in parts}
+    needed = {f for m in deployed_models.values() if m is not None for f in (getattr(m, "features", None) or [])}
+    df = add_generator_lags(df, needed)  # SCRUM-35 lags are not stored in Data/cln
     levels: Dict[str, Optional[float]] = {}
     details: Dict[str, dict] = {}
     for part in parts:
-        deployed = store.get(dataset_id, part)
+        deployed = deployed_models[part]
         if deployed is None:
             levels[part] = None
             details[part] = {"noise": None, "skipped": store.status(dataset_id)[part]}

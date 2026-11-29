@@ -2,8 +2,10 @@
 
 Loading (T-02): each ``<n>.parquet`` gets ``dataset_id = "A-<n>"`` and
 ``turbine_id = "A-T<asset>"``; the original integer asset is kept as
-``asset_id``. The seed's precomputed features are used as they are. Rows with
-a missing (NaT) timestamp are rejected with an error.
+``asset_id``. The seed's precomputed features are used as they are; the
+SCRUM-35 generator lag features, which the seed lacks, are added by
+:func:`upkeep.generator_lags.add_generator_lags`. Rows with a missing (NaT)
+timestamp are rejected with an error.
 
 Modes (L-12):
 
@@ -43,6 +45,7 @@ from typing import Dict, Iterable, Mapping, Optional, Sequence, Union
 
 import pandas as pd
 
+from upkeep.generator_lags import add_generator_lags
 from upkeep.health.levels import HealthConfig, VALIDATED_CONFIG
 from upkeep.ids import dataset_number, format_dataset_id, format_turbine_id
 from upkeep.parts import PARTS
@@ -98,6 +101,7 @@ def load_dataset(dataset_id, seed_dir: Optional[Path] = None) -> pd.DataFrame:
     df = df.sort_values("timestamp", kind="stable").reset_index(drop=True)
     if not df["timestamp"].is_unique:
         raise ValueError(f"{path} has duplicate timestamps")
+    df = add_generator_lags(df)  # SCRUM-35 lags are not stored in Data/seed
     df["asset_id"] = int(assets[0])
     df["turbine_id"] = format_turbine_id(int(assets[0]))
     df["dataset_id"] = format_dataset_id(number)

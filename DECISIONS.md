@@ -53,12 +53,12 @@
   gearbox oil (bonus), 3 generator bearing 1, 3 generator bearing 2, 3
   Isolation Forest.
 
-- Nov 29, 2026 (Nmesoma, Lead, T-16): Noise calibration method agreed by
-  the team (Varun, Satujan). Each part's normal noise level, which L-03
-  divides residuals by, is measured out of sample: drop rows with a missing
-  target, keep only the train split (locked test/prediction rows are never
-  used), split it at "last training timestamp - 2 months", fit a fresh copy
-  of the deployed model class on the earlier rows, predict the last 2
+- Nov 29, 2026 (Nmesoma, Lead, SCRUM-45, T-16): Noise calibration method
+  agreed by the team (Varun, Satujan). Each part's normal noise level, which
+  L-03 divides residuals by, is measured out of sample: drop rows with a
+  missing target, keep only the train split (locked test/prediction rows are
+  never used), split it at "last training timestamp - 2 months", fit a fresh
+  copy of the deployed model class on the earlier rows, predict the last 2
   months, and take 1.4826 x MAD of those residuals. Code:
   src/upkeep/health/noise.py (SCRUM-45); files written to
   models_saved/lgbm_noise_<n>.json (out of git, like the models).

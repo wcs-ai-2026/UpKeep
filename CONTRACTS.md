@@ -126,6 +126,12 @@ def explain(recent: pd.DataFrame, residuals: dict, gusts: dict) -> dict:
 
 Returns the reasons behind a turbine warning.
 
+Inputs (from the live pipeline):
+
+- `recent`: the turbine's recent readings in time order, with a `timestamp` column and one `residual_<part>` column per part in °C (e.g. `residual_gearbox_bearing`). A missing residual is NaN.
+- `residuals`: the current reading's residual per part in °C, e.g. `{"gearbox_bearing": 6.1, ...}`. Parts with no usable residual may be left out.
+- `gusts`: `{"gusts_last_24h": ..., "gusts_last_7d": ...}`; a value can be `None` when unknown.
+
 Expected output:
 
 ```python

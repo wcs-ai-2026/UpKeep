@@ -97,10 +97,21 @@ def test_needed_adds_only_that_lag():
     assert LAG2 in out.columns and LAG1 not in out.columns
 
 
-@pytest.mark.parametrize("drop", ["row_id", "timestamp", "wind_speed_max"])
-def test_missing_inputs_raise_a_clear_error(drop):
+@pytest.mark.parametrize("drop", ["row_id", "timestamp"])
+def test_missing_identity_columns_raise_a_clear_error(drop):
     with pytest.raises(ValueError, match="cannot build"):
         add_generator_lags(readings().drop(columns=drop))
+
+
+@pytest.mark.parametrize("drop", ["wind_speed_avg", "wind_speed_max", "wind_speed_std", "grid_power_avg",
+                                  "ambient_temp", "gearbox_bearing_temp"])
+def test_missing_unrelated_input_column_still_gives_the_same_lags(drop):
+    """SCRUM-49: a sensor column the lags don't use being absent must not stop replay."""
+    df = readings()
+    expected = add_generator_lags(df)[[LAG1, LAG2]]
+    out = add_generator_lags(df.drop(columns=drop))
+    pd.testing.assert_frame_equal(out[[LAG1, LAG2]], expected)
+    assert drop not in out.columns  # the NaN stand-in is not added to the caller's data
 
 
 def test_duplicate_row_ids_are_refused():

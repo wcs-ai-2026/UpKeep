@@ -26,6 +26,10 @@ from upkeep.features import make_features
 
 GENERATOR_LAGS = ("generator_bearing_1_temp_1h_ago", "generator_bearing_2_temp_1h_ago")
 
+# Columns make_features reads that the generator lags do not depend on.
+OTHER_MAKE_FEATURES_INPUTS = ("wind_speed_avg", "wind_speed_max", "wind_speed_std", "grid_power_avg",
+                              "ambient_temp", "gearbox_bearing_temp")
+
 
 def add_generator_lags(df: pd.DataFrame, needed: Optional[Iterable[str]] = None) -> pd.DataFrame:
     """Return ``df`` with any missing generator lag columns added.
@@ -45,6 +49,13 @@ def add_generator_lags(df: pd.DataFrame, needed: Optional[Iterable[str]] = None)
         raise ValueError(f"cannot build {missing}: duplicate row_id values")
 
     readings = df.assign(timestamp=pd.to_datetime(df["timestamp"])).sort_values("timestamp", kind="stable")
+    # SCRUM-49: make_features also reads inputs the lags never use (wind, power,
+    # ambient, gearbox temperature). If one of those columns is absent, give
+    # make_features a NaN column so the lags can still be built; nothing else
+    # from make_features is kept, so the lag values are unchanged.
+    absent = [c for c in OTHER_MAKE_FEATURES_INPUTS if c not in readings.columns]
+    if absent:
+        readings = readings.assign(**{c: float("nan") for c in absent})
     try:
         features = make_features(readings)
     except KeyError as exc:

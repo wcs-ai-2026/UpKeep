@@ -361,3 +361,80 @@ def test_cli_run_with_real_models_fills_anomaly_score(tmp_path, capsys):
     lines = read_jsonl(out)
     scored = [line["anomaly_score"] for line in lines if line["anomaly_score"] is not None]
     assert len(lines) == 200 and len(scored) >= 100 and all(0 <= v <= 1 for v in scored)
+
+
+# ---- SCRUM-49: date window and surviving damaged data -------------------------------
+
+def test_window_keeps_only_readings_in_range_for_every_turbine(tmp_path):
+    out = tmp_path / "health.jsonl"
+    summary = replay([0, 10, 25], config=CFG, mode="farm", split="train", output=out,
+                     models_root=tmp_path / "no_models", start="2023-03-01", end="2023-03-03")
+    lines = read_jsonl(out)
+    stamps = pd.to_datetime([line["timestamp"] for line in lines])
+    assert len(lines) > 0 and stamps.min() >= pd.Timestamp("2023-03-01") and stamps.max() < pd.Timestamp("2023-03-03")
+    assert {line["dataset_id"] for line in lines} == {"A-0", "A-10", "A-25"}  # all turbines (A-10 has a Jan 2023 data gap)
+    assert list(stamps) == sorted(stamps)  # farm mode still interleaves in time order
+    assert summary["window"] == {"start": "2023-03-01 00:00:00", "end": "2023-03-03 00:00:00"}
+
+
+def test_window_errors(tmp_path):
+    with pytest.raises(ValueError, match="before end"):
+        replay([25], config=CFG, output=tmp_path / "x.jsonl", start="2023-02-01", end="2023-01-01")
+    with pytest.raises(ValueError, match="No train readings"):
+        replay([25], config=CFG, split="train", output=tmp_path / "x.jsonl", start="2030-01-01", end="2030-02-01")
+    for bad in (["--start", "2023-02-01", "--end", "2023-01-01"], ["--start", "not-a-date"]):
+        with pytest.raises(SystemExit) as exc:
+            main(["--datasets", "25", *bad])
+        assert exc.value.code == 2
+
+
+def _damaged(base, name):
+    """One kind of damage applied to a copy of seed readings (SCRUM-49)."""
+    df = base.copy()
+    temps = ["gearbox_bearing_temp", "generator_bearing_1_temp", "generator_bearing_2_temp"]
+    if name == "random_missing_values":
+        rng = np.random.default_rng(0)
+        for col in temps + ["wind_speed_avg"]:
+            df.loc[df.sample(frac=0.1, random_state=int(rng.integers(1e6))).index, col] = np.nan
+    elif name == "all_temperatures_missing_for_a_day":
+        df.loc[df.index[200:344], temps] = np.nan
+    elif name == "weather_missing_for_a_day":
+        df.loc[df.index[200:344], ["wind_speed_avg", "wind_speed_max", "wind_speed_std",
+                                   "grid_power_avg", "ambient_temp"]] = np.nan
+    elif name == "time_gap_of_a_day":
+        df = df.drop(df.index[200:344])
+    elif name == "random_dropped_readings":
+        df = df.drop(df.sample(frac=0.15, random_state=1).index)
+    elif name == "sensor_dead_all_period":
+        df["gearbox_bearing_temp"] = np.nan
+    elif name == "wind_std_column_absent":
+        df = df.drop(columns=["wind_speed_std"])
+    elif name == "generator_2_column_absent":
+        df = df.drop(columns=["generator_bearing_2_temp"])
+    return df
+
+
+@pytest.mark.parametrize("name", [
+    "random_missing_values", "all_temperatures_missing_for_a_day", "weather_missing_for_a_day",
+    "time_gap_of_a_day", "random_dropped_readings", "sensor_dead_all_period",
+    "wind_std_column_absent", "generator_2_column_absent",
+])
+def test_replay_survives_gaps_and_missing_sensors(tmp_path, name):
+    from upkeep.stream.live import default_explain
+    from upkeep.models.iforest import IForestScorer
+    base = pd.read_parquet(SEED / "25.parquet").sort_values("timestamp").iloc[20000:20600]
+    df = _damaged(base, name)
+    seeds = tmp_path / "seed"
+    seeds.mkdir()
+    df.to_parquet(seeds / "25.parquet", index=False)
+    summary = replay([25], config=CFG, mode="evaluation", split="all", seed_dir=seeds, output_dir=tmp_path,
+                     explain_fn=default_explain(), anomaly_scorer=IForestScorer())  # real models if present
+    info = summary["datasets"]["A-25"]
+    lines = read_jsonl(info["output"])
+    assert info["lines_written"] == len(lines) == len(df)  # one line per reading, nothing lost or crashed
+    for line in lines:
+        assert line["health"] in (GREEN, YELLOW, RED, None)
+        assert all(v is None or np.isfinite(v) for v in line["residuals"].values())
+        assert line["latency_ms"] is not None
+    if name == "sensor_dead_all_period":
+        assert all(line["residuals"]["gearbox_bearing"] is None for line in lines)  # never guessed (L-07)

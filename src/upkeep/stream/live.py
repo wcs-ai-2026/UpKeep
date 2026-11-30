@@ -24,10 +24,12 @@ Rules applied here:
   at this boundary (:func:`validate_explanation`).
 - **T-11.** ``fault_event`` / ``days_to_fault`` from :mod:`upkeep.stream.faults`.
   Display and evaluation only, never model inputs.
-- **L-06.** ``latency_ms`` is part of every health record, as the contract
-  requires, but it is written as ``null`` until latency logging is added
-  (SCRUM-47). L-04 allows ``null`` for numbers that are not available; a
-  made-up value such as ``0`` is never written.
+- **L-06.** ``latency_ms`` (SCRUM-47, defined in CONTRACTS.md) is the
+  wall-clock time :meth:`LiveScorer.score_reading` took for that reading, from
+  receiving it to the finished record (residuals, health, anomaly score,
+  explanation), in milliseconds rounded to 2 decimals. Writing the line is not
+  included: the value must be in the line before it is written. Measured with
+  :func:`time.perf_counter`, so it is always a real measurement, never made up.
 - **L-04.** JSONL output is UTF-8, one object per line, ``null`` instead of
   NaN/inf, timestamps ``YYYY-MM-DDTHH:MM:SS``. :class:`HealthWriter` overwrites
   its file by default so a rerun cannot duplicate readings; ``append=True``
@@ -45,6 +47,7 @@ import datetime as _dt
 import json
 import logging
 import math
+import time
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -384,6 +387,7 @@ class LiveScorer:
 
     def score_reading(self, reading: Mapping) -> Optional[dict]:
         """Score one reading. Returns the health record, or ``None`` if skipped (L-08)."""
+        started = time.perf_counter()  # L-06: latency_ms
         status = _number(reading.get("status_id"))
         if status is None:
             raise ValueError("reading has no usable status_id")
@@ -428,7 +432,8 @@ class LiveScorer:
             "fault_event": context.fault.fault_event,
             "days_to_fault": _round(days, 4),
         }
-        record["latency_ms"] = None  # contract field; measured from SCRUM-47 (latency logging)
+        # L-06 (SCRUM-47): measured up to the finished record, before the line is written.
+        record["latency_ms"] = round((time.perf_counter() - started) * 1000.0, 2)
         if self.writer is not None:
             self.writer.write(record)
         return record

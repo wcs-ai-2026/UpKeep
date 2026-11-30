@@ -195,6 +195,8 @@ Each result is written as one line in:
 
 The `fault_event` and `days_to_fault` fields are only used for dashboard display and evaluation. Models must never use them as inputs.
 
+`latency_ms` is the wall-clock time, in milliseconds rounded to 2 decimals, that `score_reading()` took to score that reading: from receiving the reading to the finished record (model residuals, health level, anomaly score and explanation). It does not include writing the line to `health.jsonl`. Readings that are not scored (status other than normal) produce no line and so no latency.
+
 The exact health-score calculation and classification thresholds will be agreed upon before final integration.
 
 ## General Rules

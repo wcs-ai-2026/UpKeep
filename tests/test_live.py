@@ -118,7 +118,7 @@ def test_every_line_has_the_contract_fields(seed25, events, tmp_path):
     writer.close()
     for line in read_jsonl(writer.path):
         assert set(line) == OUTPUT_FIELDS
-        assert "latency_ms" in line  # field required by the contract; value filled by SCRUM-47
+        assert isinstance(line["latency_ms"], (int, float)) and line["latency_ms"] >= 0  # L-06, SCRUM-47
         assert line["dataset_id"] == "A-25" and line["turbine_id"] == "A-T11"
         assert len(line["timestamp"]) == 19 and line["timestamp"][10] == "T"  # L-04
         assert set(line["residuals"]) == set(PARTS)
@@ -292,3 +292,71 @@ def test_no_explainer_gives_empty_reasons_on_alerts(seed25, events, tmp_path):
     records = [scorer.score_reading(r) for r in seed25.head(30).to_dict("records")]
     alerts = [r for r in records if r["health"] in (YELLOW, RED)]
     assert alerts and all(r["reasons"] == [] and r["sentence"] == "" for r in alerts)
+
+
+# ---- SCRUM-47: latency_ms (L-06) ----------------------------------------------------
+
+class SlowExplain(SpyExplain):
+    """Explainer that takes a known 50 ms, to show latency covers the explanation."""
+
+    def __call__(self, recent, residuals, gusts):
+        import time
+        time.sleep(0.05)
+        return super().__call__(recent, residuals, gusts)
+
+
+class SlowWriter(HealthWriter):
+    """Writer that takes a known 50 ms per line, to show writing is not counted."""
+
+    def write(self, record):
+        import time
+        time.sleep(0.05)
+        return super().write(record)
+
+
+@needs_seed
+def test_latency_is_measured_on_every_line(seed25, events, tmp_path):
+    scorer, writer = make_scorer(seed25, events, tmp_path, store=constant(0.5), noise=NOISE)
+    returned = [scorer.score_reading(r) for r in seed25.head(20).to_dict("records")]
+    writer.close()
+    lines = read_jsonl(writer.path)
+    assert [line["latency_ms"] for line in lines] == [r["latency_ms"] for r in returned]
+    for line in lines:
+        value = line["latency_ms"]
+        assert isinstance(value, (int, float)) and np.isfinite(value) and value >= 0
+        assert round(value, 2) == value  # 2 decimals (CONTRACTS.md)
+
+
+@needs_seed
+def test_latency_includes_the_explanation(seed25, events, tmp_path):
+    slow = SlowExplain({"reasons": [], "sentence": ""})
+    scorer, _ = make_scorer(seed25, events, tmp_path, store=constant(6.0), noise=NOISE, explain_fn=slow)
+    records = [scorer.score_reading(r) for r in seed25.head(30).to_dict("records")]
+    alerts = [r for r in records if r["health"] in (YELLOW, RED)]
+    greens = [r for r in records if r["health"] == GREEN]
+    assert alerts and greens and slow.calls == len(alerts)
+    assert all(r["latency_ms"] >= 50 for r in alerts)  # the 50 ms explanation is inside the measurement
+    assert all(r["latency_ms"] < 50 for r in greens)  # green readings skip the explainer
+
+
+@needs_seed
+def test_latency_does_not_include_writing_the_line(seed25, events, tmp_path):
+    writer = SlowWriter(tmp_path / "health.jsonl")
+    scorer = LiveScorer(CFG, model_store=constant(0.5), models_root=tmp_path / "no_models",
+                        events=events, writer=writer)
+    scorer.register_dataset("A-25", seed25, NOISE)
+    for r in seed25.head(5).to_dict("records"):
+        scorer.score_reading(r)
+    writer.close()
+    lines = read_jsonl(writer.path)
+    assert len(lines) == 5 and all(line["latency_ms"] < 50 for line in lines)
+
+
+@needs_seed
+def test_skipped_readings_have_no_line_and_no_latency(seed25, events, tmp_path):
+    scorer, writer = make_scorer(seed25, events, tmp_path, store=constant(0.5), noise=NOISE)
+    reading = dict(seed25.iloc[0])
+    reading["status_id"] = 3
+    assert scorer.score_reading(reading) is None
+    writer.close()
+    assert read_jsonl(writer.path) == []

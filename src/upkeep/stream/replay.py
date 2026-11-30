@@ -42,8 +42,9 @@ import json
 import logging
 import time
 from pathlib import Path
-from typing import Dict, Iterable, Mapping, Optional, Sequence, Union
+from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Union
 
+import numpy as np
 import pandas as pd
 
 from upkeep.generator_lags import add_generator_lags
@@ -146,6 +147,7 @@ class _Stats:
         self.skipped_status = 0
         self.alerts_without_reasons = 0
         self.health: Dict[str, int] = {}
+        self.latencies: List[float] = []
 
     def add(self, record: Optional[dict]) -> None:
         self.read += 1
@@ -153,6 +155,8 @@ class _Stats:
             self.skipped_status += 1
             return
         self.written += 1
+        if record.get("latency_ms") is not None:
+            self.latencies.append(float(record["latency_ms"]))
         key = record["health"] or "unknown"
         self.health[key] = self.health.get(key, 0) + 1
         if key in ALERTS and not record["reasons"]:
@@ -165,7 +169,22 @@ class _Stats:
             "skipped_status_not_0": self.skipped_status,
             "health_counts": dict(sorted(self.health.items())),
             "alerts_without_reasons": self.alerts_without_reasons,
+            "latency_ms": latency_summary(self.latencies),
         }
+
+
+def latency_summary(latencies: Sequence[float]) -> Optional[dict]:
+    """Mean, median, 95th percentile and max of per-reading ``latency_ms`` (L-06); ``None`` if empty."""
+    if not latencies:
+        return None
+    values = np.asarray(latencies, dtype="float64")
+    return {
+        "readings": int(values.size),
+        "mean": round(float(values.mean()), 2),
+        "p50": round(float(np.percentile(values, 50)), 2),
+        "p95": round(float(np.percentile(values, 95)), 2),
+        "max": round(float(values.max()), 2),
+    }
 
 
 def _describe(fn) -> Optional[str]:
@@ -287,6 +306,7 @@ def replay(
         "explanation_issues": dict(sorted(issues.items())),
         "total_readings": sum(s.read for s in stats.values()),
         "wall_time_s": round(time.perf_counter() - started, 3),
+        "latency_ms": latency_summary([v for s in stats.values() for v in s.latencies]),
         "datasets": {d: {**stats.get(d, _Stats()).summary(), "output": outputs[d]} for d in ids},
     }
 

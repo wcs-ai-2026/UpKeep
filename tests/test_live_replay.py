@@ -305,3 +305,28 @@ def test_stub_score_reading_unchanged():
     assert rec["residuals"] == {"gearbox_bearing": 6.1, "generator_bearing_1": 1.2, "generator_bearing_2": 0.8}
     assert rec["anomaly_score"] == 0.58 and rec["latency_ms"] == 0
     assert "dataset_id" not in rec
+
+
+# ---- SCRUM-47: latency figures in the replay summary --------------------------------
+
+def test_latency_summary_figures():
+    from upkeep.stream.replay import latency_summary
+    assert latency_summary([]) is None
+    s = latency_summary([1.0, 2.0, 3.0, 4.0, 100.0])
+    assert s == {"readings": 5, "mean": 22.0, "p50": 3.0, "p95": 80.8, "max": 100.0}
+
+
+def test_replay_summary_reports_latency_per_dataset_and_overall(tmp_path):
+    summary = replay([10, 25], config=CFG, mode="evaluation", output_dir=tmp_path, limit=40,
+                     models_root=tmp_path / "no_models")
+    total = 0
+    for d in ("A-10", "A-25"):
+        info = summary["datasets"][d]
+        lat = info["latency_ms"]
+        assert lat["readings"] == info["lines_written"] > 0
+        assert 0 <= lat["p50"] <= lat["p95"] <= lat["max"] and lat["mean"] <= lat["max"]
+        with open(info["output"], encoding="utf-8") as f:
+            values = [json.loads(line)["latency_ms"] for line in f]
+        assert len(values) == lat["readings"] and max(values) == lat["max"]  # summary matches the file
+        total += lat["readings"]
+    assert summary["latency_ms"]["readings"] == total

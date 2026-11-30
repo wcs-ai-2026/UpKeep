@@ -360,3 +360,68 @@ def test_skipped_readings_have_no_line_and_no_latency(seed25, events, tmp_path):
     assert scorer.score_reading(reading) is None
     writer.close()
     assert read_jsonl(writer.path) == []
+
+
+# ---- SCRUM-48: Karim's explain() through the adapter --------------------------------
+
+def per_part(values):
+    """FakeStore with a fixed residual per part (None allowed, L-07)."""
+    return FakeStore(lambda d, r: dict(values))
+
+
+@needs_seed
+def test_karims_explanations_reach_the_health_lines(seed25, events, tmp_path):
+    store = per_part({"gearbox_bearing": 7.0, "generator_bearing_1": 0.1, "generator_bearing_2": 0.2})
+    scorer, writer = make_scorer(seed25, events, tmp_path, store=store, noise=NOISE,
+                                 explain_fn=live.default_explain())
+    for r in seed25.head(30).to_dict("records"):
+        scorer.score_reading(r)
+    writer.close()
+    lines = read_jsonl(writer.path)
+    alerts = [line for line in lines if line["health"] in (YELLOW, RED)]
+    assert alerts
+    for line in alerts:
+        assert [reason["part"] for reason in line["reasons"]] == ["gearbox_bearing"]  # only the part that is off
+        assert line["reasons"][0]["residual_c"] == 7.0
+        assert line["sentence"].startswith("Gearbox bearing has run 7.0°C hotter than expected")
+    assert alerts[-1]["reasons"][0]["hours"] >= 1.0  # duration measured thanks to the column adapter
+    assert scorer.explanation_issues == {}
+
+
+@needs_seed
+def test_missing_residual_does_not_break_explanations(seed25, events, tmp_path):
+    store = per_part({"gearbox_bearing": 7.0, "generator_bearing_1": None, "generator_bearing_2": 0.2})
+    scorer, _ = make_scorer(seed25, events, tmp_path, store=store, noise=NOISE,
+                            explain_fn=live.default_explain())
+    records = [scorer.score_reading(r) for r in seed25.head(30).to_dict("records")]
+    alerts = [r for r in records if r["health"] in (YELLOW, RED)]
+    assert alerts and all(r["reasons"] and r["reasons"][0]["part"] == "gearbox_bearing" for r in alerts)
+
+
+@needs_seed
+def test_alert_under_five_degrees_has_no_reasons_yet(seed25, events, tmp_path):
+    """Known limit until Karim's thresholds change: build_reasons ignores parts under 5 degC."""
+    store = per_part({"gearbox_bearing": 4.0, "generator_bearing_1": 0.1, "generator_bearing_2": 0.2})
+    scorer, _ = make_scorer(seed25, events, tmp_path, store=store, noise=NOISE,
+                            explain_fn=live.default_explain())
+    records = [scorer.score_reading(r) for r in seed25.head(30).to_dict("records")]
+    alerts = [r for r in records if r["health"] in (YELLOW, RED)]
+    assert alerts and all(r["reasons"] == [] and r["sentence"] == "" for r in alerts)  # "No unusual..." removed
+
+
+def test_adapter_passes_both_column_names_and_drops_unusable_residuals():
+    seen = {}
+
+    def spy(recent, residuals, gusts):
+        seen.update(columns=list(recent.columns), residuals=residuals, gusts=gusts)
+        return {"reasons": [], "sentence": ""}
+
+    recent = pd.DataFrame({"timestamp": pd.date_range("2023-01-01", periods=2, freq="10min"),
+                           **{f"residual_{p}": [1.0, 2.0] for p in PARTS}})
+    live.adapt_explain(spy)(recent, {"gearbox_bearing": 1.0, "generator_bearing_1": None,
+                                     "generator_bearing_2": float("nan")}, {"gusts_last_7d": None})
+    for p in PARTS:
+        assert f"residual_{p}" in seen["columns"] and f"{p}_residual" in seen["columns"]
+    assert seen["residuals"] == {"gearbox_bearing": 1.0}
+    assert seen["gusts"] == {"gusts_last_7d": None}
+    assert list(recent.columns) == ["timestamp"] + [f"residual_{p}" for p in PARTS]  # caller's frame untouched

@@ -174,6 +174,41 @@ def stub_explain() -> Callable:
     return explain
 
 
+def adapt_explain(fn: Callable) -> Callable:
+    """Wrap an explainer so live's inputs match what Karim's code reads (SCRUM-48).
+
+    Karim's :func:`upkeep.explain.explain` is used as-is; this only adapts inputs:
+
+    - ``recent``: live builds ``residual_<part>`` columns (T-10);
+      :func:`upkeep.explain.reasons.build_reasons` reads ``<part>_residual`` to
+      measure how long a part has been off. Both names are passed.
+    - ``residuals``: parts with no usable residual (``None``/NaN, L-07) are left
+      out, because ``build_reasons`` calls ``float()`` on every value.
+
+    Known limit (Karim to decide): ``build_reasons`` only reports parts at least
+    5 degC off, while alerts start at ``yellow_z`` x the part's noise level, so a
+    smaller alert gets no reasons. The replay summary counts those
+    (``alerts_without_reasons``).
+    """
+    def adapted(recent: pd.DataFrame, residuals: Mapping, gusts: Mapping):
+        frame = recent.copy()
+        for part in PARTS:
+            column = f"residual_{part}"
+            if column in frame.columns:
+                frame[f"{part}_residual"] = frame[column]
+        usable = {part: value for part, value in residuals.items() if _number(value) is not None}
+        return fn(frame, usable, dict(gusts))
+
+    adapted.__qualname__ = f"adapt_explain({getattr(fn, '__module__', '?')}.{getattr(fn, '__qualname__', fn)})"
+    return adapted
+
+
+def default_explain() -> Callable:
+    """Karim's :func:`upkeep.explain.explain` behind :func:`adapt_explain`."""
+    from upkeep.explain import explain
+    return adapt_explain(explain)
+
+
 # ---- explanation validation (C2) ---------------------------------------------
 
 def _clean_reason(reason) -> Optional[dict]:

@@ -330,3 +330,34 @@ def test_replay_summary_reports_latency_per_dataset_and_overall(tmp_path):
         assert len(values) == lat["readings"] and max(values) == lat["max"]  # summary matches the file
         total += lat["readings"]
     assert summary["latency_ms"]["readings"] == total
+
+
+# ---- SCRUM-48: command-line defaults ------------------------------------------------
+
+def test_cli_attaches_karims_explain_and_the_isolation_forest_by_default(monkeypatch):
+    import upkeep.stream.replay as R
+    from upkeep.models.iforest import IForestScorer
+    seen = {}
+    monkeypatch.setattr(R, "replay", lambda ids, **kw: seen.update(kw) or {"ok": True})
+    assert main(["--datasets", "25"]) == 0
+    assert "adapt_explain(upkeep.explain" in seen["explain_fn"].__qualname__
+    assert isinstance(seen["anomaly_scorer"], IForestScorer)
+    assert main(["--datasets", "25", "--no-explain", "--no-anomaly"]) == 0
+    assert seen["explain_fn"] is None and seen["anomaly_scorer"] is None
+    assert main(["--datasets", "25", "--stub-explain"]) == 0  # deprecated, still works
+    assert seen["explain_fn"] is live.stub_explain()
+    with pytest.raises(SystemExit) as exc:
+        main(["--datasets", "25", "--stub-explain", "--no-explain"])
+    assert exc.value.code == 2
+
+
+@pytest.mark.skipif(not (__import__("upkeep.paths").paths.models_dir() / "iforest_25.joblib").exists(),
+                    reason="locked models not present in models_saved/")
+def test_cli_run_with_real_models_fills_anomaly_score(tmp_path, capsys):
+    out = tmp_path / "health.jsonl"
+    assert main(["--datasets", "25", "--split", "train", "--limit", "200", "--output", str(out)]) == 0
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["explainer"].startswith("upkeep.stream.live.adapt_explain(upkeep.explain")
+    lines = read_jsonl(out)
+    scored = [line["anomaly_score"] for line in lines if line["anomaly_score"] is not None]
+    assert len(lines) == 200 and len(scored) >= 100 and all(0 <= v <= 1 for v in scored)

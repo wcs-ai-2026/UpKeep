@@ -31,9 +31,14 @@ Thresholds are :data:`upkeep.health.levels.VALIDATED_CONFIG` (SCRUM-46:
 validated against the false-alarm budgets on rolling-origin validation data;
 locked test (2026-11-29): no false alarms in 0.37 healthy turbine-months; no
 advance warning on 2 fault cases with 1-2 days of pre-fault data). ``--untuned-placeholder-config``
-is deprecated: it is still accepted, has no effect and logs a warning. Without
-``--stub-explain`` alerts carry no reasons (the stub's text is not meaningful;
-see :func:`upkeep.stream.live.stub_explain`).
+is deprecated: it is still accepted, has no effect and logs a warning.
+
+Command-line defaults (SCRUM-48): alerts get Karim's explanations
+(:func:`upkeep.stream.live.default_explain`; ``--no-explain`` turns them off)
+and readings get the Isolation Forest ``anomaly_score``
+(:class:`upkeep.models.iforest.IForestScorer`; ``--no-anomaly`` turns it off).
+``--stub-explain`` is deprecated: it still attaches the interim stub (wiring
+only). Calling :func:`replay` from Python attaches neither unless passed.
 """
 from __future__ import annotations
 
@@ -54,7 +59,7 @@ from upkeep.parts import PARTS
 from upkeep.paths import data_dir
 from upkeep.stream.faults import load_events
 from upkeep.stream.live import (
-    HealthWriter, LiveScorer, default_output_path, set_default_scorer, stub_explain,
+    HealthWriter, LiveScorer, default_explain, default_output_path, set_default_scorer, stub_explain,
 )
 
 log = logging.getLogger(__name__)
@@ -349,8 +354,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--part-model", type=_part_model, action="append", default=[],
                         metavar="PART=MODEL", help="override the model type for one part (repeatable)")
     parser.add_argument("--models-root", type=Path)
+    parser.add_argument("--no-explain", action="store_true",
+                        help="do not attach explanations (default: Karim's explain() on yellow/red)")
+    parser.add_argument("--no-anomaly", action="store_true",
+                        help="do not compute anomaly_score (default: Isolation Forest from models_saved/)")
     parser.add_argument("--stub-explain", action="store_true",
-                        help="attach the interim stub explanations (not meaningful; wiring/demo only)")
+                        help="deprecated: attach the interim stub explanations instead (wiring only)")
     parser.add_argument("--untuned-placeholder-config", action="store_true",
                         help="deprecated, no effect: the validated SCRUM-46 thresholds are always used")
     return parser
@@ -375,13 +384,25 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
              "validation data; locked test 2026-11-29: no false alarms, no advance warning on 2 fault cases).",
              VALIDATED_CONFIG.yellow_z,
              VALIDATED_CONFIG.red_z, VALIDATED_CONFIG.persistence_hours, VALIDATED_CONFIG.max_gap_minutes)
+    if args.stub_explain and args.no_explain:
+        parser.error("--stub-explain and --no-explain cannot be used together")
     if args.stub_explain:
-        log.warning("Using the stub explainer: reason durations and selection are placeholders.")
+        log.warning("--stub-explain is deprecated: using the stub explainer (placeholder reasons).")
+        explain_fn = stub_explain()
+    elif args.no_explain:
+        explain_fn = None
+    else:
+        explain_fn = default_explain()
+    if args.no_anomaly:
+        anomaly_scorer = None
+    else:
+        from upkeep.models.iforest import IForestScorer
+        anomaly_scorer = IForestScorer(models_root=args.models_root)
     summary = replay(
         args.datasets, config=VALIDATED_CONFIG, mode=args.mode, split=args.split,
         seed_dir=args.seed_dir, output=args.output, output_dir=args.output_dir, append=args.append,
         speed=args.speed, limit=args.limit, model_name=model_name, models_root=args.models_root,
-        explain_fn=stub_explain() if args.stub_explain else None,
+        explain_fn=explain_fn, anomaly_scorer=anomaly_scorer,
     )
     print(json.dumps(summary, indent=2))
     return 0

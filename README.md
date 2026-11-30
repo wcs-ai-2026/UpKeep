@@ -119,6 +119,82 @@ are possible; see the Nov 15 pinning note there). Values in degC:
 Without the noise files every turbine shows as unknown instead of green, yellow
 or red.
 
+## Running the live pipeline (replay)
+
+The replay plays saved readings through the live pipeline as if they were
+arriving in real time. Each reading is scored by `score_reading()`
+(`src/upkeep/stream/live.py`) and written as one line of JSON.
+
+Whole wind farm, as the dashboard would show it (writes `Data/live/health.jsonl`):
+
+```bash
+PYTHONPATH=src python -m upkeep.stream.replay --datasets 0 10 25 --mode farm
+```
+
+One file per dataset, for evaluation (writes `Data/live/eval/health_A-<n>.jsonl`):
+
+```bash
+PYTHONPATH=src python -m upkeep.stream.replay --datasets 0 10 25 --mode evaluation
+```
+
+Useful options:
+
+| Option | What it does |
+|---|---|
+| `--split prediction` / `train` / `all` | Which rows to replay. Default `prediction` (the locked test period) |
+| `--start 2023-03-01 --end 2023-04-01` | Only readings in this date window (start included, end excluded) |
+| `--limit 500` | Stop after this many readings |
+| `--speed 0.5` | Wait this many seconds between readings (for a live-looking demo) |
+| `--no-explain` | Leave out Karim's explanations (on by default for yellow/red) |
+| `--no-anomaly` | Leave out the Isolation Forest `anomaly_score` (on by default) |
+| `--output` / `--output-dir` | Where to write (farm / evaluation mode) |
+
+Output files are overwritten on each run. The command prints a summary with
+colour counts per turbine and latency figures.
+
+Every line follows the health format in `CONTRACTS.md`: `health` (green,
+yellow, red or `null` when nothing could be scored), `health_score`, the
+`residuals` per part in degC, `anomaly_score`, `reasons` and `sentence` for
+yellow/red alerts, `fault_event` / `days_to_fault` (display and evaluation
+only), and `latency_ms` (time to score that reading). A value that cannot be
+computed, such as a residual when a sensor is missing, is written as `null`,
+never guessed.
+
+Colours use the thresholds validated in SCRUM-46 (`VALIDATED_CONFIG` in
+`src/upkeep/health/levels.py`): yellow at 3 and red at 5 times a part's normal
+noise level, held for 3 hours.
+
+Speed: a month of all three turbines (11,010 readings, March 2023, full
+pipeline) replays in about 50 seconds on an M1 laptop, about 4.3 ms per
+reading.
+
+Known limits:
+
+- Only datasets 0, 10 and 25 have seed data and trained models.
+- Explanations only list parts at least 5 degC from expected, so a smaller
+  alert can have no reasons yet (the summary counts these as
+  `alerts_without_reasons`).
+- The Streamlit pages in `app/` do not read `health.jsonl` yet: the farm page
+  uses the temporary stubs, and the turbine page reads the files in
+  `predictions/`.
+
+## Running the dashboard
+
+```bash
+streamlit run app/farm.py
+streamlit run app/turbine.py
+```
+
+## Running the tests
+
+```bash
+PYTHONPATH=src python -m pytest -q
+```
+
+Tests that need the seed data or the trained models are skipped when those
+files are missing, so download the models and generate the noise files first
+for a full run.
+
 ## Evaluating advance warnings
 
 Run `python src/run_eval.py` to write `eval_results.csv` and one row per Farm A

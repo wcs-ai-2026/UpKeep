@@ -20,7 +20,9 @@ duplicate readings. ``--append`` appends on purpose; the caller is then
 responsible for not replaying the same readings twice.
 
 By default only the ``prediction`` (test) split is replayed. The fault lookup
-always sees the whole dataset (T-11).
+always sees the whole dataset (T-11). ``--start`` / ``--end`` (SCRUM-49) narrow
+the replay to ``start <= timestamp < end`` within that split, e.g. one month
+of every turbine in farm mode.
 
 Usage::
 
@@ -137,6 +139,15 @@ def select_split(df: pd.DataFrame, split: str) -> pd.DataFrame:
     return df[df["split"] == split]
 
 
+def select_window(df: pd.DataFrame, start=None, end=None) -> pd.DataFrame:
+    """Readings with ``start <= timestamp < end`` (either bound optional; SCRUM-49)."""
+    if start is not None:
+        df = df[df["timestamp"] >= pd.Timestamp(start)]
+    if end is not None:
+        df = df[df["timestamp"] < pd.Timestamp(end)]
+    return df
+
+
 def interleave(frames: Sequence[pd.DataFrame]) -> pd.DataFrame:
     """Merge datasets in timestamp order; ties keep dataset order (stable)."""
     if not frames:
@@ -229,6 +240,8 @@ def replay(
     noise_levels: Optional[Dict] = None,
     explain_fn=None,
     anomaly_scorer=None,
+    start=None,
+    end=None,
 ) -> dict:
     """Replay datasets and return a summary.
 
@@ -237,6 +250,8 @@ def replay(
     optionally maps ``dataset_id`` to a noise dict, overriding the noise files.
     ``model_name`` is one model type for every part or a ``{part: type}`` map.
     ``wall_time_s`` covers loading, scoring and writing for the whole call.
+    ``start`` / ``end`` keep only readings with ``start <= timestamp < end``
+    (applied after ``split``); the replay starts fresh at ``start``.
     """
     started = time.perf_counter()
     if mode not in MODES:
@@ -249,6 +264,10 @@ def replay(
         raise ValueError("output is only used in farm mode; use output_dir for evaluation mode")
     if limit is not None and limit < 1:
         raise ValueError("limit must be at least 1")
+    start = pd.Timestamp(start) if start is not None else None
+    end = pd.Timestamp(end) if end is not None else None
+    if start is not None and end is not None and start >= end:
+        raise ValueError(f"start ({start}) must be before end ({end})")
     if speed < 0:
         raise ValueError("speed cannot be negative")
     ids = [format_dataset_id(d) for d in dataset_ids]
@@ -262,6 +281,9 @@ def replay(
         raise ValueError(f"noise_levels given for datasets not being replayed: {sorted(unknown_noise)}")
 
     frames = {d: load_dataset(d, seed_dir) for d in ids}
+    selected = {d: select_window(select_split(df, split), start, end) for d, df in frames.items()}
+    if (start is not None or end is not None) and all(s.empty for s in selected.values()):
+        raise ValueError(f"No {split} readings between {start} and {end} in {ids}")
     if mode == "farm":
         check_farm(frames)
     events = load_events()
@@ -285,7 +307,7 @@ def replay(
                 scorer.register_dataset(d, df, noise_levels.get(d))
             set_default_scorer(scorer)
             try:
-                _run(scorer, interleave([select_split(df, split) for df in frames.values()]), speed, limit, stats)
+                _run(scorer, interleave(list(selected.values())), speed, limit, stats)
             finally:
                 scorer.writer = None  # file closes with this block; later calls just return records
         collect(scorer)
@@ -298,13 +320,14 @@ def replay(
             with HealthWriter(path, append=append) as writer:
                 scorer = make_scorer(writer)
                 scorer.register_dataset(d, df, noise_levels.get(d))
-                _run(scorer, select_split(df, split), speed, limit, stats)
+                _run(scorer, selected[d], speed, limit, stats)
             collect(scorer)
             outputs[d] = str(path)
 
     return {
         "mode": mode,
         "split": split,
+        "window": {"start": None if start is None else str(start), "end": None if end is None else str(end)},
         "validated": False,
         "appended": append,
         "explainer": _describe(explain_fn),
@@ -314,6 +337,16 @@ def replay(
         "latency_ms": latency_summary([v for s in stats.values() for v in s.latencies]),
         "datasets": {d: {**stats.get(d, _Stats()).summary(), "output": outputs[d]} for d in ids},
     }
+
+
+def _timestamp(value: str) -> pd.Timestamp:
+    try:
+        ts = pd.Timestamp(value)
+    except (ValueError, TypeError):
+        ts = pd.NaT
+    if pd.isna(ts):
+        raise argparse.ArgumentTypeError(f"not a date/time: {value!r}")
+    return ts
 
 
 def _part_model(value: str):
@@ -350,6 +383,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="append instead of overwriting (may duplicate readings if rerun)")
     parser.add_argument("--speed", type=_non_negative_float, default=0.0, help="seconds between readings")
     parser.add_argument("--limit", type=_positive_int)
+    parser.add_argument("--start", type=_timestamp, help="first timestamp to replay, e.g. 2023-01-01 (inclusive)")
+    parser.add_argument("--end", type=_timestamp, help="stop before this timestamp, e.g. 2023-02-01 (exclusive)")
     parser.add_argument("--model", default="lgbm", help="model type for every part")
     parser.add_argument("--part-model", type=_part_model, action="append", default=[],
                         metavar="PART=MODEL", help="override the model type for one part (repeatable)")
@@ -372,6 +407,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         parser.error("--output-dir is only used with --mode evaluation")
     if args.mode == "evaluation" and args.output is not None:
         parser.error("--output is only used with --mode farm")
+    if args.start is not None and args.end is not None and args.start >= args.end:
+        parser.error("--start must be before --end")
     parts = dict(args.part_model)
     if len(parts) != len(args.part_model):
         parser.error("--part-model given more than once for the same part")
@@ -402,7 +439,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         args.datasets, config=VALIDATED_CONFIG, mode=args.mode, split=args.split,
         seed_dir=args.seed_dir, output=args.output, output_dir=args.output_dir, append=args.append,
         speed=args.speed, limit=args.limit, model_name=model_name, models_root=args.models_root,
-        explain_fn=explain_fn, anomaly_scorer=anomaly_scorer,
+        explain_fn=explain_fn, anomaly_scorer=anomaly_scorer, start=args.start, end=args.end,
     )
     print(json.dumps(summary, indent=2))
     return 0

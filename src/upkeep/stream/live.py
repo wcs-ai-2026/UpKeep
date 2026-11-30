@@ -34,8 +34,9 @@ Rules applied here:
   appends on purpose.
 
 Thresholds default to :data:`upkeep.health.levels.VALIDATED_CONFIG` (SCRUM-46:
-validated against the false-alarm budgets on rolling-origin validation data,
-not yet confirmed on the locked test periods). See
+validated against the false-alarm budgets on rolling-origin validation data;
+locked test (2026-11-29): no false alarms in 0.37 healthy turbine-months; no
+advance warning on 2 fault cases with 1-2 days of pre-fault data). See
 :data:`upkeep.health.levels.VALIDATION_PROVENANCE` for the evidence and caveats.
 """
 from __future__ import annotations

@@ -178,7 +178,7 @@ def compute_noise_levels(dataset_id, model_name: str = DEFAULT_MODEL, models_roo
         "dataset_id": format_dataset_id(dataset_id),
         "model": model_name,
         "method": METHOD,
-        "status": "T-16 agreed 2026-11-29; not yet confirmed on locked test periods",
+        "status": "T-16 agreed 2026-11-29; used in the 2026-11-29 locked test",
         "created_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"),
         "parts": details,
     }

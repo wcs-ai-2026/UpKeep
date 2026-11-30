@@ -22,8 +22,10 @@ Two kinds of number live in :class:`HealthConfig` and must not be confused:
 - **Detection thresholds** (``yellow_z``, ``red_z``, ``persistence_hours``,
   ``max_gap_minutes``) decide the colour. :class:`HealthConfig` itself has no
   defaults; the delivered values are :data:`VALIDATED_CONFIG` (SCRUM-46),
-  validated against the false-alarm budgets on rolling-origin validation data,
-  not selected by tuning, and not yet confirmed on the locked test periods.
+  validated against the false-alarm budgets on rolling-origin validation data
+  and not selected by tuning. Locked test (2026-11-29): no false alarms in 0.37
+  healthy turbine-months; no advance warning on 2 fault cases with 1-2 days of
+  pre-fault data (see ``VALIDATION_PROVENANCE["locked_test"]``).
 - **Display anchors** (``score_at_yellow = 0.7``, ``score_at_red = 0.4``) only
   shape the ``health_score`` fill bar so its bands line up with the colours.
   They never decide a colour. Provisional (L-15).
@@ -96,7 +98,9 @@ class HealthConfig:
 # These are the values fixed before validation (3-hour persistence from the
 # L-03 comparison, round z thresholds). They were VALIDATED AGAINST the
 # false-alarm budgets, NOT SELECTED by tuning: the tuned alternative failed on
-# held-out turbines. Not yet confirmed on the locked test periods (Phase 7).
+# held-out turbines. Phase 7 locked test (2026-11-29, run once): no false alarms in
+# 0.37 healthy turbine-months; no advance warning on 2 fault cases with 1-2 days of
+# pre-fault data. Too little data for a performance estimate; values unchanged.
 # The anomaly score stays out of the colour (L-03; P1 failed its test).
 VALIDATED_CONFIG = HealthConfig(
     yellow_z=3.0,
@@ -106,7 +110,9 @@ VALIDATED_CONFIG = HealthConfig(
 )
 
 VALIDATION_PROVENANCE = {
-    "status": "validated against the SCRUM-46 budgets, not selected; NOT yet evaluated on locked test periods",
+    "status": ("validated against the SCRUM-46 budgets, not selected; locked test (2026-11-29): no false "
+               "alarms in 0.37 healthy turbine-months; no advance warning on 2 fault cases with 1-2 days of "
+               "pre-fault data"),
     "method": "chronological rolling-origin validation, 30-day pre-fault quarantine, value-key de-duplication",
     "validation_split_sha256": "d4c3c8e1913607f283a143f904b54f2cd5db606a1d44d5e30e0f9688780780e2",
     "fold_table_sha256": "8e0f06adb269c5e728f102f14a13a9f43bbb24f935ab018e7e1875edb04031ee",
@@ -120,6 +126,24 @@ VALIDATION_PROVENANCE = {
     "false_yellow_or_red_rate_per_turbine_month": 0.64,
     "synthetic_drifts_red_within_14d": 0.40,
     "anomaly_policy": "P0 (excluded from colour); P1 failed its pre-registered test",
+    "locked_test": {
+        "date": "2026-11-29",
+        "runs": 1,
+        "protocol": "pre-registered before the run (sanity check + 2 fault case studies)",
+        "datasets": ["A-0", "A-10", "A-25"],
+        "sanity": "passed on all 3 datasets",
+        "healthy_turbine_months": 0.365,
+        "false_red_episodes": 0,
+        "false_yellow_or_red_episodes": 0,
+        "false_alarm_upper95_one_sided": 8.2,
+        "fault_cases": {
+            "A-10": "gearbox failure; 48 h pre-fault data, all scored; no warning: gearbox z reached 8.85 "
+                    "but oscillated, so the 3 h persistence minimum never rose above -0.29",
+            "A-0": "generator bearing failure; 26 h pre-fault data, 85 of 158 readings unscored (lag gaps); "
+                   "no warning; one yellow episode on generator bearing 2, 5.4 days after the fault start",
+        },
+        "conclusion": "too little data for a performance estimate; thresholds unchanged",
+    },
     "noise_caveat": "validation z used rolling out-of-sample noise (1.4826*MAD, up to 2 preceding months, "
                     "fold models); deployed noise files (T-16, agreed 2026-11-29) use one fixed window (last 2 training "
                     "months, no pre-fault quarantine), so live false-alarm rates may differ",

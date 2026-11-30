@@ -28,8 +28,9 @@ Usage::
         --mode farm
 
 Thresholds are :data:`upkeep.health.levels.VALIDATED_CONFIG` (SCRUM-46:
-validated against the false-alarm budgets on rolling-origin validation data,
-not yet confirmed on the locked test periods). ``--untuned-placeholder-config``
+validated against the false-alarm budgets on rolling-origin validation data;
+locked test (2026-11-29): no false alarms in 0.37 healthy turbine-months; no
+advance warning on 2 fault cases with 1-2 days of pre-fault data). ``--untuned-placeholder-config``
 is deprecated: it is still accepted, has no effect and logs a warning. Without
 ``--stub-explain`` alerts carry no reasons (the stub's text is not meaningful;
 see :func:`upkeep.stream.live.stub_explain`).
@@ -351,7 +352,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.untuned_placeholder_config:
         log.warning("--untuned-placeholder-config is deprecated and has no effect.")
     log.info("Thresholds: yellow_z=%s red_z=%s persistence_hours=%s max_gap_minutes=%s (validated on SCRUM-46 "
-             "validation data; not yet confirmed on locked test periods).", VALIDATED_CONFIG.yellow_z,
+             "validation data; locked test 2026-11-29: no false alarms, no advance warning on 2 fault cases).",
+             VALIDATED_CONFIG.yellow_z,
              VALIDATED_CONFIG.red_z, VALIDATED_CONFIG.persistence_hours, VALIDATED_CONFIG.max_gap_minutes)
     if args.stub_explain:
         log.warning("Using the stub explainer: reason durations and selection are placeholders.")

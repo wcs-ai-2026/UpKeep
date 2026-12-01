@@ -52,3 +52,24 @@
   15 files total, covering datasets 0, 10 and 25: 3 gearbox bearing, 3
   gearbox oil (bonus), 3 generator bearing 1, 3 generator bearing 2, 3
   Isolation Forest.
+
+- Nov 29, 2026 (Nmesoma, Lead, SCRUM-45, T-16): Noise calibration method
+  agreed by the team (Varun, Satujan). Each part's normal noise level, which
+  L-03 divides residuals by, is measured out of sample: drop rows with a
+  missing target, keep only the train split (locked test/prediction rows are
+  never used), split it at "last training timestamp - 2 months", fit a fresh
+  copy of the deployed model class on the earlier rows, predict the last 2
+  months, and take 1.4826 x MAD of those residuals. Code:
+  src/upkeep/health/noise.py (SCRUM-45); files written to
+  models_saved/lgbm_noise_<n>.json (out of git, like the models).
+
+  Generated from the Nov 24 locked models for datasets 0, 10 and 25
+  (degC; gearbox bearing / generator bearing 1 / generator bearing 2):
+  - dataset 0: 0.730 / 1.261 / 2.151
+  - dataset 10: 0.799 / 2.052 / 1.244
+  - dataset 25: 0.785 / 1.602 / 1.915
+
+  Note: the SCRUM-46 threshold validation used rolling out-of-sample noise
+  (up to 2 preceding months, fold models) instead of this single fixed
+  window, so live false-alarm rates may differ slightly from the
+  validation numbers.

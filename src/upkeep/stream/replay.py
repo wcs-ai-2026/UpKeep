@@ -2,8 +2,10 @@
 
 Loading (T-02): each ``<n>.parquet`` gets ``dataset_id = "A-<n>"`` and
 ``turbine_id = "A-T<asset>"``; the original integer asset is kept as
-``asset_id``. The seed's precomputed features are used as they are. Rows with
-a missing (NaT) timestamp are rejected with an error.
+``asset_id``. The seed's precomputed features are used as they are; the
+SCRUM-35 generator lag features, which the seed lacks, are added by
+:func:`upkeep.generator_lags.add_generator_lags`. Rows with a missing (NaT)
+timestamp are rejected with an error.
 
 Modes (L-12):
 
@@ -23,10 +25,13 @@ always sees the whole dataset (T-11).
 Usage::
 
     PYTHONPATH=src python -m upkeep.stream.replay --datasets 0 10 25 \
-        --mode farm --untuned-placeholder-config
+        --mode farm
 
-``--untuned-placeholder-config`` is required because no tuned thresholds exist
-yet (T-08 pending). Output from it is NOT validated. Without
+Thresholds are :data:`upkeep.health.levels.VALIDATED_CONFIG` (SCRUM-46:
+validated against the false-alarm budgets on rolling-origin validation data;
+locked test (2026-11-29): no false alarms in 0.37 healthy turbine-months; no
+advance warning on 2 fault cases with 1-2 days of pre-fault data). ``--untuned-placeholder-config``
+is deprecated: it is still accepted, has no effect and logs a warning. Without
 ``--stub-explain`` alerts carry no reasons (the stub's text is not meaningful;
 see :func:`upkeep.stream.live.stub_explain`).
 """
@@ -41,7 +46,8 @@ from typing import Dict, Iterable, Mapping, Optional, Sequence, Union
 
 import pandas as pd
 
-from upkeep.health.levels import HealthConfig, UNTUNED_PLACEHOLDER_CONFIG
+from upkeep.generator_lags import add_generator_lags
+from upkeep.health.levels import HealthConfig, VALIDATED_CONFIG
 from upkeep.ids import dataset_number, format_dataset_id, format_turbine_id
 from upkeep.parts import PARTS
 from upkeep.paths import data_dir
@@ -96,6 +102,7 @@ def load_dataset(dataset_id, seed_dir: Optional[Path] = None) -> pd.DataFrame:
     df = df.sort_values("timestamp", kind="stable").reset_index(drop=True)
     if not df["timestamp"].is_unique:
         raise ValueError(f"{path} has duplicate timestamps")
+    df = add_generator_lags(df)  # SCRUM-35 lags are not stored in Data/seed
     df["asset_id"] = int(assets[0])
     df["turbine_id"] = format_turbine_id(int(assets[0]))
     df["dataset_id"] = format_dataset_id(number)
@@ -183,7 +190,7 @@ def _run(scorer: LiveScorer, rows: pd.DataFrame, speed: float, limit: Optional[i
 def replay(
     dataset_ids: Iterable,
     *,
-    config: HealthConfig,
+    config: HealthConfig = VALIDATED_CONFIG,
     mode: str = "farm",
     split: str = "prediction",
     seed_dir: Optional[Path] = None,
@@ -325,15 +332,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--stub-explain", action="store_true",
                         help="attach the interim stub explanations (not meaningful; wiring/demo only)")
     parser.add_argument("--untuned-placeholder-config", action="store_true",
-                        help="required: run with UNTUNED placeholder thresholds (T-08 pending)")
+                        help="deprecated, no effect: the validated SCRUM-46 thresholds are always used")
     return parser
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)  # unknown arguments are an error
-    if not args.untuned_placeholder_config:
-        parser.error("No tuned thresholds exist yet (T-08). Pass --untuned-placeholder-config to run anyway.")
     if args.mode == "farm" and args.output_dir is not None:
         parser.error("--output-dir is only used with --mode evaluation")
     if args.mode == "evaluation" and args.output is not None:
@@ -344,11 +349,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     model_name = {**{p: args.model for p in PARTS}, **parts} if parts else args.model
 
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
-    log.warning("Using UNTUNED placeholder thresholds; results are not validated.")
+    if args.untuned_placeholder_config:
+        log.warning("--untuned-placeholder-config is deprecated and has no effect.")
+    log.info("Thresholds: yellow_z=%s red_z=%s persistence_hours=%s max_gap_minutes=%s (validated on SCRUM-46 "
+             "validation data; locked test 2026-11-29: no false alarms, no advance warning on 2 fault cases).",
+             VALIDATED_CONFIG.yellow_z,
+             VALIDATED_CONFIG.red_z, VALIDATED_CONFIG.persistence_hours, VALIDATED_CONFIG.max_gap_minutes)
     if args.stub_explain:
         log.warning("Using the stub explainer: reason durations and selection are placeholders.")
     summary = replay(
-        args.datasets, config=UNTUNED_PLACEHOLDER_CONFIG, mode=args.mode, split=args.split,
+        args.datasets, config=VALIDATED_CONFIG, mode=args.mode, split=args.split,
         seed_dir=args.seed_dir, output=args.output, output_dir=args.output_dir, append=args.append,
         speed=args.speed, limit=args.limit, model_name=model_name, models_root=args.models_root,
         explain_fn=stub_explain() if args.stub_explain else None,

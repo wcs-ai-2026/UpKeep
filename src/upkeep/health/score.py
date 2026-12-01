@@ -6,9 +6,10 @@ and persistence state (L-12). One :class:`DatasetHealth` per ``dataset_id``.
 Noise levels
 ------------
 L-03 normalises each part's residual by that part's normal noise level, which
-must come from residuals on healthy *training* rows of the same dataset. No
-such numbers exist yet (no trained models). Proposed storage (T-16, pending):
-``models_saved/<model>_noise_<dataset>.json`` holding ``{"<part>": <float>}``.
+must come from residuals on healthy *training* rows of the same dataset. They
+are calibrated by :mod:`upkeep.health.noise` and stored (T-16, agreed
+2026-11-29) as ``models_saved/<model>_noise_<dataset>.json`` holding
+``{"<part>": <float>}``.
 A missing file or entry gives ``None`` for that part, so the part is left out
 of the score (L-07) and, if no part is usable, ``health`` is ``None`` (L-13).
 """

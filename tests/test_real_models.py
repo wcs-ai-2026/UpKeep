@@ -5,8 +5,8 @@ for every part of datasets 0, 10 and 25 (the folder is gitignored; see the
 PR description for how the files were produced). Noise levels come from the
 T-16 files when present, otherwise they are calibrated here without writing.
 
-Thresholds are the UNTUNED placeholder (T-08 pending): these tests check wiring
-and the persistence behaviour, not detection quality.
+Thresholds are VALIDATED_CONFIG (imported here under its deprecated alias): these
+tests check wiring and the persistence behaviour, not detection quality.
 """
 import math
 
@@ -143,7 +143,8 @@ def test_single_anomalous_reading_does_not_change_colour(baseline, noise25):
         return reading
 
     spiked = _run(df, noise25, transform)
-    assert spiked[k]["residuals"]["gearbox_bearing"] >= base[k]["residuals"]["gearbox_bearing"] + spike - 1e-6
+    # Record residuals are rounded to 3 dp (live.py), so allow two half-units of rounding.
+    assert spiked[k]["residuals"]["gearbox_bearing"] >= base[k]["residuals"]["gearbox_bearing"] + spike - 1e-3
     assert spiked[k]["health"] == base[k]["health"] == GREEN  # one bad reading: colour unchanged
     assert [r["health"] for r in spiked] == [r["health"] for r in base]
 

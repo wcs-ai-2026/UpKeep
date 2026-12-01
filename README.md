@@ -93,6 +93,32 @@ The team also uses a smaller seed sample in `data/seed/` so development can begi
 
 Do not upload the raw dataset to GitHub.
 
+## Trained models and noise files
+
+Saved models are not in GitHub (`models_saved/` is gitignored). Download the 15
+locked model files (datasets 0, 10 and 25) from the team's shared Drive folder
+into `models_saved/`. Then generate the noise files, which the health colours
+need:
+
+```bash
+PYTHONPATH=src python -m upkeep.health.noise --datasets 0 10 25
+```
+
+This writes `models_saved/lgbm_noise_0.json`, `lgbm_noise_10.json` and
+`lgbm_noise_25.json` in about a minute. It only uses each dataset's training
+split, never the locked test rows. With the pinned requirements your values
+should match the T-16 entry in `DECISIONS.md` (tiny differences between machines
+are possible; see the Nov 15 pinning note there). Values in degC:
+
+| Dataset | Gearbox bearing | Generator bearing 1 | Generator bearing 2 |
+|---|---|---|---|
+| 0 | 0.730 | 1.261 | 2.151 |
+| 10 | 0.799 | 2.052 | 1.244 |
+| 25 | 0.785 | 1.602 | 1.915 |
+
+Without the noise files every turbine shows as unknown instead of green, yellow
+or red.
+
 ## Evaluating advance warnings
 
 Run `python src/run_eval.py` to write `eval_results.csv` and one row per Farm A

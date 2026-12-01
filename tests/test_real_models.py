@@ -1,13 +1,4 @@
-"""SCRUM-45 checks with the real trained models.
 
-Skipped automatically unless ``models_saved/`` holds a loadable LightGBM model
-for every part of datasets 0, 10 and 25 (the folder is gitignored; see the
-PR description for how the files were produced). Noise levels come from the
-T-16 files when present, otherwise they are calibrated here without writing.
-
-Thresholds are the UNTUNED placeholder (T-08 pending): these tests check wiring
-and the persistence behaviour, not detection quality.
-"""
 import math
 
 import numpy as np
@@ -20,7 +11,7 @@ from upkeep.health.score import load_noise_levels
 from upkeep.parts import PART_SENSORS, PARTS
 from upkeep.stream.faults import load_events
 from upkeep.stream.live import LiveScorer
-from upkeep.stream.model_store import ModelStore
+from upkeep.stream.model_store import FORBIDDEN_FEATURES, ModelStore
 from upkeep.stream.replay import load_dataset, replay
 
 DATASETS = (0, 10, 25)
@@ -83,7 +74,7 @@ def test_models_use_no_forbidden_inputs(store):
     for n in DATASETS:
         for part in PARTS:
             features = set(store.get(n, part).features)
-            assert not features & {"status_id", "split", "fault_event", "days_to_fault"}
+            assert not features & FORBIDDEN_FEATURES
             assert PART_SENSORS[part] not in features
 
 

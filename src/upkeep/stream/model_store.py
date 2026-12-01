@@ -69,7 +69,14 @@ def resolve_part_models(model_name: Union[str, Mapping[str, str]],
 
 
 # General Rule 7: fault dates and status codes are never model inputs.
-FORBIDDEN_FEATURES = frozenset({"status_id", "split", "fault_event", "days_to_fault"})
+FORBIDDEN_FEATURES = frozenset({
+    "status_id", "split", "status_type_id", "train_test",
+    "event_id", "event_label", "event_start", "event_start_id",
+    "event_end", "event_end_id", "event_description",
+    "fault_type", "fault_timestamp",
+    "fault_event", "days_to_fault",
+    "row_id", "id", "timestamp", "time_stamp", "turbine_id", "asset_id", "dataset_id",
+})
 
 LOADED = "loaded"
 MISSING = "missing"

@@ -1,0 +1,11 @@
+model,dataset_id,period,readings,pct_green,pct_yellow,pct_red,pct_unscored
+baseline,A-0,fault,2207,98.6,1.4,0.0,0.0
+baseline,A-0,warning_window,158,100.0,0.0,0.0,0.0
+baseline,A-10,fault,980,99.39,0.61,0.0,0.0
+baseline,A-10,warning_window,288,100.0,0.0,0.0,0.0
+baseline,A-25,healthy,1942,100.0,0.0,0.0,0.0
+linear,A-0,fault,2207,99.46,0.0,0.0,0.54
+linear,A-0,warning_window,158,46.2,0.0,0.0,53.8
+linear,A-10,fault,980,99.39,0.0,0.0,0.61
+linear,A-10,warning_window,288,100.0,0.0,0.0,0.0
+linear,A-25,healthy,1942,82.39,0.0,0.0,17.61

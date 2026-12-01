@@ -122,9 +122,9 @@ python src/full_eval.py                         # datasets 0, 10 and 25
 python src/full_eval.py --datasets 0 3 10 25 72 # any other datasets
 ```
 
-It writes `eval/scorecard/SCORECARD.md` plus the tables behind it
-(`model_accuracy.csv`, `iforest_separation.csv`, `health_summary.csv`,
-`health_faults.csv`, `health_colour_mix.csv`). Steps:
+It writes the scorecard tables to `eval/scorecard/` (`model_accuracy.csv`,
+`iforest_separation.csv`, `health_summary.csv`, `health_faults.csv`,
+`health_colour_mix.csv` and `notes.csv`). Steps:
 
 1. Loads `Data/cln/<n>_cln.csv` and the features in
    `Data/processed/features_<n>.parquet` (built if missing).
@@ -139,8 +139,8 @@ It writes `eval/scorecard/SCORECARD.md` plus the tables behind it
    faults warned, lead time, false reds and the share of time in each colour.
 
 Health levels for LightGBM need the locked models from the shared Drive
-folder in `models_saved/`; without them that part is skipped and the
-scorecard says so. Use `--skip-health` to score model accuracy only, and
+folder in `models_saved/`; without them that part is skipped and `notes.csv`
+says so. Use `--skip-health` to score model accuracy only, and
 `python src/full_eval.py --help` for the other options.
 
 ## Project structure

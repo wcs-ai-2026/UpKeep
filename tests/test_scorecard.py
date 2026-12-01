@@ -1,4 +1,3 @@
-"""Tests for the SCRUM-67 scorecard helpers and the full eval's small steps."""
 import math
 import unittest
 
@@ -7,7 +6,7 @@ import pandas as pd
 import full_eval
 from upkeep.scorecard import (
     FAULT, HEALTHY, WARNING_WINDOW, colour_mix, error_stats, is_in_scope,
-    label_periods, markdown_table, reading_period, roc_auc,
+    label_periods, reading_period, roc_auc,
 )
 
 
@@ -77,10 +76,6 @@ class SmallHelpersTest(unittest.TestCase):
         self.assertTrue(is_in_scope("Generator bearing failure"))
         self.assertTrue(is_in_scope("Gearbox failure"))
         self.assertFalse(is_in_scope("Hydraulic group"))
-
-    def test_markdown_table(self):
-        text = markdown_table(pd.DataFrame({"a": [1.23456], "b": [None]}), digits=2)
-        self.assertEqual(text.splitlines(), ["| a | b |", "|---|---|", "| 1.23 |  |"])
 
     def test_features_use_each_parts_own_lag(self):
         self.assertIn("temp_1h_ago", full_eval.features_for("gearbox_bearing_temp"))

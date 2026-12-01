@@ -55,6 +55,8 @@ The features include:
 - `gusts_last_7d`
 - `temp_1h_ago`
 - `hour_of_day`
+- `generator_bearing_1_temp_1h_ago`
+- `generator_bearing_2_temp_1h_ago`
 
 `gust_events` is a temporary variable used to calculate gust counts. It is 1 when `gust_factor >= 1.5`, 0 otherwise, and missing when gust factor is missing.
 
@@ -62,7 +64,9 @@ Gust counts exclude the current reading. Empty windows return 0.
 
 `temp_1h_ago` uses `gearbox_bearing_temp.shift(6)` and is missing unless six readings span exactly one hour.
 
-The complete feature list is maintained in `FEATURES.md`.
+`generator_bearing_1_temp_1h_ago` and `generator_bearing_2_temp_1h_ago` use each generator bearing's own temperature `.shift(6)`, with the same one-hour rule. They are missing when the dataset has no reading for that bearing.
+
+The feature list is frozen (2026-12-01). The official list is in `src/upkeep/feature_list.py` and is described in `FEATURES.md`.
 
 Output is saved as:
 

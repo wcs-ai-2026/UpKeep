@@ -52,3 +52,24 @@
   15 files total, covering datasets 0, 10 and 25: 3 gearbox bearing, 3
   gearbox oil (bonus), 3 generator bearing 1, 3 generator bearing 2, 3
   Isolation Forest.
+
+- Dec 1, 2026 (Satujan, freeze features): Froze the feature list to match the
+  Nov 24 locked models. 12 features: wind_speed_avg, grid_power_avg,
+  ambient_temp, gust_factor, turbulence, wind_jump, gusts_last_24h,
+  gusts_last_7d, temp_1h_ago, hour_of_day, generator_bearing_1_temp_1h_ago,
+  generator_bearing_2_temp_1h_ago. The official list is
+  src/upkeep/feature_list.py; tests/test_feature_freeze.py checks it against
+  make_features(), the feature Parquet files and (when downloaded) the saved
+  models. CONTRACTS.md now lists the two generator lag features.
+
+  To change a feature from now on: add an entry here, rebuild the Parquet
+  files, retrain every model, and get test_feature_freeze.py passing.
+
+  The training scripts still type the feature lists by hand rather than
+  importing feature_list.py (left alone for now; they're Varun's files).
+
+  Gust features are computed in both src/Cleanup.py and
+  src/upkeep/features.py. Checked on datasets 0, 10, 25, 3, 13 and 92: every
+  value matches (including datasets with duplicate timestamps). The only
+  difference is that Cleanup.py stores the gust counts as decimals (3.0) and
+  features.py as whole numbers (3). Left as is.

@@ -1,3 +1,7 @@
+# Features
+
+**Frozen on 2026-12-01 (v1).** This list matches the final models locked on Nov 24. The official list is in `src/upkeep/feature_list.py`, and `tests/test_feature_freeze.py` checks it. Do not add, remove or change a feature without a `DECISIONS.md` entry and retraining every model.
+
 - `wind_speed_avg`:  average wind speed.
 - `grid_power_avg`: average grid power. Grid power had already been normalized
 - `ambient_temp`:  outside temperature.

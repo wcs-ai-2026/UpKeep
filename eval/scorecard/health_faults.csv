@@ -1,0 +1,5 @@
+model,dataset_id,turbine_id,fault_type,in_scope,fault_timestamp,replay_fault_timestamp,window_days,eligible_readings,scored_readings,warning_detected,first_warning_timestamp,first_warning_health,lead_time_hours,status
+baseline,A-0,A-T0,Generator bearing failure,True,2022-08-05 06:10:00,2023-08-05 06:10:00,7.0,158,158,False,,,,complete
+baseline,A-10,A-T10,Gearbox failure,True,2014-10-12 08:40:00,2023-10-12 08:40:00,7.0,288,288,False,,,,complete
+linear,A-0,A-T0,Generator bearing failure,True,2022-08-05 06:10:00,2023-08-05 06:10:00,7.0,158,73,,,,,partial_predictions
+linear,A-10,A-T10,Gearbox failure,True,2014-10-12 08:40:00,2023-10-12 08:40:00,7.0,288,288,False,,,,complete

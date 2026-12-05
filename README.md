@@ -93,6 +93,68 @@ The team also uses a smaller seed sample in `data/seed/` so development can begi
 
 Do not upload the raw dataset to GitHub.
 
+## How the models are trained and what they predict
+
+UpKeep uses two kinds of models. First, a separate LightGBM model per turbine
+part predicts what each sensor reading should look like under normal
+operation. Second, an Isolation Forest looks at the residuals (actual minus
+expected) from those LightGBM models together, and gives one combined
+anomaly score.
+
+All models are trained per dataset (datasets 0, 10 and 25) and only on the
+`train` split of the cleaned readings, so the calibration and held-out
+windows stay unseen during fitting.
+
+### Gearbox bearing temperature
+
+Predicts `gearbox_bearing_temp`.
+
+Features used: wind_speed_avg, grid_power_avg, ambient_temp, gust_factor,
+turbulence, wind_jump, gusts_last_24h, gusts_last_7d, temp_1h_ago, hour_of_day.
+
+Trained by `train_lgbm_gearbox.py`, straight from the cleaned CSV, no feature
+parquet needed. Saved as `models_saved/lgbm_gearbox_bearing_temp_<dataset>.joblib`.
+
+### Generator bearing 1 and generator bearing 2 temperature
+
+Predicts `generator_bearing_1_temp` and `generator_bearing_2_temp` (two
+separate models, same setup).
+
+Features used: the same set as above minus temp_1h_ago (that one is actually
+the gearbox's lag feature), plus each target's own lag feature
+(`generator_bearing_1_temp_1h_ago` or `generator_bearing_2_temp_1h_ago`).
+
+Trained by `train_lgbm_generator.py`, which merges the cleaned readings with
+the engineered features parquet on `row_id` to get these lag columns. Saved
+as `models_saved/lgbm_generator_bearing_1_temp_<dataset>.joblib` and the
+`_2_` equivalent.
+
+### Gearbox oil temperature (bonus, third part)
+
+Predicts `gearbox_oil_temp`, same feature list and setup as the gearbox
+bearing model. Trained by `train_lgbm_gearbox_oil.py`. This part is extra,
+outside the three official monitored parts used for health scoring.
+
+All LightGBM models use the locked settings from DECISIONS.md:
+`n_estimators=300, learning_rate=0.05, random_state=42`.
+
+### Isolation Forest (combined anomaly score)
+
+Trained by `train_iforest.py`. It does not look at sensor readings directly.
+Instead, it takes the out-of-sample residuals (actual minus expected) from
+the three official part models (gearbox bearing, generator bearing 1,
+generator bearing 2) together as its three input columns, and learns what a
+normal combination of residuals looks like.
+
+Settings: `n_estimators=200, random_state=42`. Its raw score is calibrated
+using the 1st and 99th percentile of the training residuals' scores, so the
+output `anomaly_score` is a value between 0 and 1.
+
+Saved as `models_saved/iforest_<dataset>.joblib`. This anomaly score is
+informational only. It is shown alongside each reading but does not affect
+the health colour (green/yellow/red) decision, which is driven separately by
+`src/upkeep/health/levels.py`.
+
 ## Evaluating advance warnings
 
 Run `python src/run_eval.py` to write `eval_results.csv` and one row per Farm A
